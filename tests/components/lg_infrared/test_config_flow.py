@@ -221,6 +221,13 @@ async def test_user_flow_ac_success(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "ac"
+    schema = result["data_schema"].schema
+    assert schema[CONF_TEMPERATURE_ENTITY_ID].config["filter"] == [
+        {"domain": ["sensor"], "device_class": ["temperature"]}
+    ]
+    assert schema[CONF_HUMIDITY_ENTITY_ID].config["filter"] == [
+        {"domain": ["sensor"], "device_class": ["humidity"]}
+    ]
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
