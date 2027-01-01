@@ -1,6 +1,7 @@
 """Climate platform for LG IR integration — LG AC."""
 
 from dataclasses import dataclass
+import math
 from typing import Any, Self, override
 
 from infrared_protocols.codes.lg.ac import LGACCode
@@ -32,16 +33,31 @@ from homeassistant.components.infrared import (
     InfraredReceiverConsumerEntity,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_FAN_MODES,
+    CONF_HUMIDITY_ENTITY_ID,
     CONF_HVAC_MODES,
     CONF_INFRARED_ENTITY_ID,
     CONF_INFRARED_RECEIVER_ENTITY_ID,
+    CONF_TEMPERATURE_ENTITY_ID,
     FAN_MEDIUM_HIGH,
     FAN_MEDIUM_LOW,
     FAN_MODES,
@@ -142,6 +158,17 @@ class _LgAcExtraStoredData(ClimateExtraStoredData):
         return cls(**climate_data.as_dict(), last_on_hvac_mode=last_on_hvac_mode)
 
 
+def _sensor_value(state: State | None) -> float | None:
+    """Return the reading of a sensor, or None when it has none."""
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -179,6 +206,10 @@ class LgAcClimateEntity(LgIrEntity, InfraredEmitterConsumerEntity, RestoreClimat
         """Initialize LG AC climate entity."""
         super().__init__(entry, unique_id_suffix="climate", device_name="LG AC")
         self._infrared_emitter_entity_id = emitter_entity_id
+        self._temperature_entity_id: str | None = entry.data.get(
+            CONF_TEMPERATURE_ENTITY_ID
+        )
+        self._humidity_entity_id: str | None = entry.data.get(CONF_HUMIDITY_ENTITY_ID)
 
         configured_modes = entry.data.get(
             CONF_HVAC_MODES, [HVACMode.COOL, HVACMode.DRY]
@@ -210,8 +241,34 @@ class LgAcClimateEntity(LgIrEntity, InfraredEmitterConsumerEntity, RestoreClimat
 
     @override
     async def async_added_to_hass(self) -> None:
-        """Restore the assumed state, as infrared cannot read it back from the AC."""
+        """Follow the room sensors and restore the assumed state.
+
+        Infrared cannot read anything back from the AC.
+        """
         await super().async_added_to_hass()
+
+        if self._temperature_entity_id:
+            self._update_current_temperature(
+                self.hass.states.get(self._temperature_entity_id)
+            )
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass,
+                    self._temperature_entity_id,
+                    self._async_temperature_changed,
+                )
+            )
+        if self._humidity_entity_id:
+            self._attr_current_humidity = _sensor_value(
+                self.hass.states.get(self._humidity_entity_id)
+            )
+            self.async_on_remove(
+                async_track_state_change_event(
+                    self.hass,
+                    self._humidity_entity_id,
+                    self._async_humidity_changed,
+                )
+            )
 
         last_extra_data = await self.async_get_last_extra_data()
         if (
@@ -254,6 +311,32 @@ class LgAcClimateEntity(LgIrEntity, InfraredEmitterConsumerEntity, RestoreClimat
             )
         ) in _HA_SWING_H_TO_LIB:
             self._attr_swing_horizontal_mode = swing_h
+
+    @callback
+    def _update_current_temperature(self, state: State | None) -> None:
+        """Take the room temperature from the sensor, converted to Celsius."""
+        self._attr_native_current_temperature = None
+        if (
+            state is not None
+            and (unit := state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
+            in TemperatureConverter.VALID_UNITS
+            and (value := _sensor_value(state)) is not None
+        ):
+            self._attr_native_current_temperature = TemperatureConverter.convert(
+                value, unit, UnitOfTemperature.CELSIUS
+            )
+
+    @callback
+    def _async_temperature_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Handle a new reading of the temperature sensor."""
+        self._update_current_temperature(event.data["new_state"])
+        self.async_write_ha_state()
+
+    @callback
+    def _async_humidity_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Handle a new reading of the humidity sensor."""
+        self._attr_current_humidity = _sensor_value(event.data["new_state"])
+        self.async_write_ha_state()
 
     @property
     @override

@@ -47,12 +47,15 @@ from homeassistant.components.climate import (
 from homeassistant.components.infrared import InfraredReceivedSignal
 from homeassistant.components.lg_infrared.const import (
     CONF_FAN_MODES,
+    CONF_HUMIDITY_ENTITY_ID,
+    CONF_TEMPERATURE_ENTITY_ID,
     FAN_MEDIUM_HIGH,
     FAN_MEDIUM_LOW,
     FAN_QUIET,
     LGDeviceType,
 )
 from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     Platform,
@@ -70,6 +73,12 @@ from homeassistant.util.unit_system import (
 )
 
 _CLIMATE_ENTITY_ID = "climate.lg_ac"
+_TEMPERATURE_ENTITY_ID = "sensor.room_temperature"
+_HUMIDITY_ENTITY_ID = "sensor.room_humidity"
+_ROOM_SENSORS = {
+    CONF_TEMPERATURE_ENTITY_ID: _TEMPERATURE_ENTITY_ID,
+    CONF_HUMIDITY_ENTITY_ID: _HUMIDITY_ENTITY_ID,
+}
 _RECEIVED_AT = "2026-01-01T12:00:00.000+00:00"
 _STORED_CLIMATE_DATA = {
     "native_current_temperature": None,
@@ -1355,3 +1364,113 @@ async def test_receiver_recognizes_fixed_code_without_swing(
     receiver_state = hass.states.get(RECEIVER_ENTITY_ID)
     assert receiver_state is not None
     assert receiver_state.state == _RECEIVED_AT
+
+
+@pytest.mark.parametrize("extra_entry_data", [_ROOM_SENSORS])
+@pytest.mark.parametrize(
+    ("state", "unit", "unit_system", "expected_temperature"),
+    [
+        pytest.param("26.42", "°C", METRIC_SYSTEM, 26.4, id="celsius"),
+        pytest.param("77", "°F", METRIC_SYSTEM, 25.0, id="fahrenheit_sensor"),
+        pytest.param("298.15", "K", METRIC_SYSTEM, 25.0, id="kelvin_sensor"),
+        pytest.param("25", "°C", US_CUSTOMARY_SYSTEM, 77, id="fahrenheit_system"),
+        pytest.param(STATE_UNAVAILABLE, "°C", METRIC_SYSTEM, None, id="unavailable"),
+        pytest.param(STATE_UNKNOWN, "°C", METRIC_SYSTEM, None, id="unknown"),
+        pytest.param("warm", "°C", METRIC_SYSTEM, None, id="not_a_number"),
+        pytest.param("nan", "°C", METRIC_SYSTEM, None, id="not_finite"),
+        pytest.param("26", "%", METRIC_SYSTEM, None, id="not_a_temperature_unit"),
+        pytest.param("26", None, METRIC_SYSTEM, None, id="no_unit"),
+    ],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_current_temperature(
+    hass: HomeAssistant,
+    state: str,
+    unit: str | None,
+    unit_system: UnitSystem,
+    expected_temperature: float | None,
+) -> None:
+    """Test the current temperature follows the temperature sensor."""
+    hass.config.units = unit_system
+    hass.states.async_set(
+        _TEMPERATURE_ENTITY_ID, "21", {ATTR_UNIT_OF_MEASUREMENT: "°C"}
+    )
+    await hass.async_block_till_done()
+
+    hass.states.async_set(
+        _TEMPERATURE_ENTITY_ID, state, {ATTR_UNIT_OF_MEASUREMENT: unit}
+    )
+    await hass.async_block_till_done()
+
+    climate_state = hass.states.get(_CLIMATE_ENTITY_ID)
+    assert climate_state is not None
+    assert (
+        climate_state.attributes[ClimateEntityStateAttribute.CURRENT_TEMPERATURE]
+        == expected_temperature
+    )
+
+
+@pytest.mark.parametrize("extra_entry_data", [_ROOM_SENSORS])
+@pytest.mark.parametrize(
+    ("state", "expected_humidity"),
+    [
+        pytest.param("48.57", 48.57, id="reading"),
+        pytest.param(STATE_UNAVAILABLE, None, id="unavailable"),
+        pytest.param(STATE_UNKNOWN, None, id="unknown"),
+        pytest.param("humid", None, id="not_a_number"),
+        pytest.param("inf", None, id="not_finite"),
+    ],
+)
+@pytest.mark.usefixtures("init_integration")
+async def test_current_humidity(
+    hass: HomeAssistant,
+    state: str,
+    expected_humidity: float | None,
+) -> None:
+    """Test the current humidity follows the humidity sensor."""
+    hass.states.async_set(_HUMIDITY_ENTITY_ID, "50")
+    await hass.async_block_till_done()
+
+    hass.states.async_set(_HUMIDITY_ENTITY_ID, state)
+    await hass.async_block_till_done()
+
+    climate_state = hass.states.get(_CLIMATE_ENTITY_ID)
+    assert climate_state is not None
+    assert (
+        climate_state.attributes.get(ClimateEntityStateAttribute.CURRENT_HUMIDITY)
+        == expected_humidity
+    )
+
+
+@pytest.mark.parametrize("extra_entry_data", [_ROOM_SENSORS])
+async def test_room_sensors_read_at_setup_and_removed(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_infrared_emitter_entity: MockInfraredEmitterEntity,
+    platforms: list[Platform],
+) -> None:
+    """Test sensors that already have a state, and ones that go away."""
+    hass.states.async_set(
+        _TEMPERATURE_ENTITY_ID, "23", {ATTR_UNIT_OF_MEASUREMENT: "°C"}
+    )
+    hass.states.async_set(_HUMIDITY_ENTITY_ID, "55")
+    mock_config_entry.add_to_hass(hass)
+
+    with patch("homeassistant.components.lg_infrared.PLATFORMS", platforms):
+        await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    state = hass.states.get(_CLIMATE_ENTITY_ID)
+    assert state is not None
+    assert state.attributes[ClimateEntityStateAttribute.CURRENT_TEMPERATURE] == 23
+    assert state.attributes[ClimateEntityStateAttribute.CURRENT_HUMIDITY] == 55
+
+    hass.states.async_remove(_TEMPERATURE_ENTITY_ID)
+    hass.states.async_remove(_HUMIDITY_ENTITY_ID)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(_CLIMATE_ENTITY_ID)
+    assert state is not None
+    assert state.attributes[ClimateEntityStateAttribute.CURRENT_TEMPERATURE] is None
+    assert ClimateEntityStateAttribute.CURRENT_HUMIDITY not in state.attributes
+    assert mock_infrared_emitter_entity.send_command_calls == []

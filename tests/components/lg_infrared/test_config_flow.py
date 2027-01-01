@@ -18,9 +18,11 @@ from homeassistant.components.infrared import DATA_COMPONENT as INFRARED_DATA_CO
 from homeassistant.components.lg_infrared.const import (
     CONF_DEVICE_TYPE,
     CONF_FAN_MODES,
+    CONF_HUMIDITY_ENTITY_ID,
     CONF_HVAC_MODES,
     CONF_INFRARED_ENTITY_ID,
     CONF_INFRARED_RECEIVER_ENTITY_ID,
+    CONF_TEMPERATURE_ENTITY_ID,
     DOMAIN,
     FAN_MODES,
     LGDeviceType,
@@ -252,6 +254,8 @@ async def test_user_flow_ac_with_heat_and_receiver(hass: HomeAssistant) -> None:
             CONF_INFRARED_RECEIVER_ENTITY_ID: mock_infrared_receiver_entity_id,
             CONF_HVAC_MODES: [HVACMode.COOL, HVACMode.HEAT, HVACMode.DRY],
             CONF_FAN_MODES: [FAN_AUTO, FAN_LOW, FAN_HIGH],
+            CONF_TEMPERATURE_ENTITY_ID: "sensor.room_temperature",
+            CONF_HUMIDITY_ENTITY_ID: "sensor.room_humidity",
         },
     )
 
@@ -265,6 +269,8 @@ async def test_user_flow_ac_with_heat_and_receiver(hass: HomeAssistant) -> None:
     assert result["data"][CONF_INFRARED_RECEIVER_ENTITY_ID] == (
         mock_infrared_receiver_entity_id
     )
+    assert result["data"][CONF_TEMPERATURE_ENTITY_ID] == "sensor.room_temperature"
+    assert result["data"][CONF_HUMIDITY_ENTITY_ID] == "sensor.room_humidity"
 
 
 @pytest.mark.usefixtures("mock_infrared_emitter_entity")
@@ -434,6 +440,47 @@ async def test_reconfigure_flow_suggests_current_values(
             == mock_infrared_receiver_entity_id
         )
     assert get_schema_suggested_value(schema, CONF_HVAC_MODES) == expected_hvac_modes
+
+
+@pytest.mark.usefixtures("mock_infrared_emitter_entity")
+@pytest.mark.parametrize("device_type", [LGDeviceType.AC])
+@pytest.mark.parametrize("has_receiver", [False])
+@pytest.mark.parametrize(
+    "extra_entry_data",
+    [
+        {
+            CONF_TEMPERATURE_ENTITY_ID: "sensor.room_temperature",
+            CONF_HUMIDITY_ENTITY_ID: "sensor.room_humidity",
+        }
+    ],
+)
+async def test_reconfigure_flow_clears_room_sensors(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """Test the room sensors are suggested and removed when left empty."""
+    result = await init_integration.start_reconfigure_flow(hass)
+
+    schema = result["data_schema"].schema
+    assert (
+        get_schema_suggested_value(schema, CONF_TEMPERATURE_ENTITY_ID)
+        == "sensor.room_temperature"
+    )
+    assert (
+        get_schema_suggested_value(schema, CONF_HUMIDITY_ENTITY_ID)
+        == "sensor.room_humidity"
+    )
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        user_input={CONF_INFRARED_ENTITY_ID: mock_infrared_emitter_entity_id},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert CONF_TEMPERATURE_ENTITY_ID not in init_integration.data
+    assert CONF_HUMIDITY_ENTITY_ID not in init_integration.data
+    assert init_integration.state is ConfigEntryState.LOADED
 
 
 @pytest.mark.usefixtures("mock_second_infrared_entities")

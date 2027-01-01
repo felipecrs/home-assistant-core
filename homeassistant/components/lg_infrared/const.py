@@ -10,6 +10,8 @@ CONF_INFRARED_RECEIVER_ENTITY_ID = "infrared_receiver_entity_id"
 CONF_DEVICE_TYPE = "device_type"
 CONF_HVAC_MODES = "hvac_modes"
 CONF_FAN_MODES = "fan_modes"
+CONF_TEMPERATURE_ENTITY_ID = "temperature_entity_id"
+CONF_HUMIDITY_ENTITY_ID = "humidity_entity_id"
 
 FAN_QUIET = "quiet"
 FAN_MEDIUM_LOW = "medium_low"

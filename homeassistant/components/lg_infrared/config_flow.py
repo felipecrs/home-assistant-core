@@ -10,6 +10,7 @@ from homeassistant.components.infrared import (
     async_get_emitters,
     async_get_receivers,
 )
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN, SensorDeviceClass
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -24,9 +25,11 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_DEVICE_TYPE,
     CONF_FAN_MODES,
+    CONF_HUMIDITY_ENTITY_ID,
     CONF_HVAC_MODES,
     CONF_INFRARED_ENTITY_ID,
     CONF_INFRARED_RECEIVER_ENTITY_ID,
+    CONF_TEMPERATURE_ENTITY_ID,
     DOMAIN,
     FAN_MODES,
     LGDeviceType,
@@ -71,9 +74,18 @@ def _infrared_entity_schema(
     )
 
 
+def _sensor_selector(device_class: SensorDeviceClass) -> EntitySelector:
+    """Return a selector for a sensor of the given device class."""
+    return EntitySelector(
+        EntitySelectorConfig(
+            filter={"domain": SENSOR_DOMAIN, "device_class": device_class}
+        )
+    )
+
+
 @callback
 def _ac_schema(hass: HomeAssistant) -> probatio.Schema:
-    """Return the AC schema: emitter, optional receiver, modes and fan speeds."""
+    """Return the AC schema: infrared entities, modes, fan speeds and room sensors."""
     return _infrared_entity_schema(hass, emitter_required=True).extend(
         {
             probatio.Required(
@@ -99,6 +111,12 @@ def _ac_schema(hass: HomeAssistant) -> probatio.Schema:
                     )
                 ),
                 probatio.Length(min=1, msg="no_fan_modes"),
+            ),
+            probatio.Optional(CONF_TEMPERATURE_ENTITY_ID): _sensor_selector(
+                SensorDeviceClass.TEMPERATURE
+            ),
+            probatio.Optional(CONF_HUMIDITY_ENTITY_ID): _sensor_selector(
+                SensorDeviceClass.HUMIDITY
             ),
         }
     )

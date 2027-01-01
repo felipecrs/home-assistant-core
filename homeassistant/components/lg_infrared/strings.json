@@ -14,15 +14,19 @@
       "ac": {
         "data": {
           "fan_modes": "Supported fan speeds",
+          "humidity_entity_id": "Room humidity sensor",
           "hvac_modes": "Supported modes",
           "infrared_entity_id": "[%key:component::infrared::common::infrared_entity_id%]",
-          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id%]"
+          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id%]",
+          "temperature_entity_id": "Room temperature sensor"
         },
         "data_description": {
           "fan_modes": "Select the fan speeds your AC unit has. The unit can ignore every command sent with a fan speed it does not have.",
+          "humidity_entity_id": "Optional — shown as the current humidity of the AC. It does not control the unit.",
           "hvac_modes": "Select the operating modes your AC unit supports. Heat is not available on all models.",
           "infrared_entity_id": "[%key:component::infrared::common::infrared_entity_id_description%]",
-          "infrared_receiver_entity_id": "Optional — allows the integration to update state when the physical remote is used."
+          "infrared_receiver_entity_id": "Optional — allows the integration to update state when the physical remote is used.",
+          "temperature_entity_id": "Optional — shown as the current temperature of the AC. It does not control the unit."
         },
         "description": "Select an infrared emitter and the modes and fan speeds your LG AC supports.",
         "title": "Set up LG AC"
@@ -40,17 +44,21 @@
       "reconfigure": {
         "data": {
           "fan_modes": "[%key:component::lg_infrared::config::step::ac::data::fan_modes%]",
+          "humidity_entity_id": "[%key:component::lg_infrared::config::step::ac::data::humidity_entity_id%]",
           "hvac_modes": "[%key:component::lg_infrared::config::step::ac::data::hvac_modes%]",
           "infrared_entity_id": "[%key:component::infrared::common::infrared_entity_id%]",
-          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id%]"
+          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id%]",
+          "temperature_entity_id": "[%key:component::lg_infrared::config::step::ac::data::temperature_entity_id%]"
         },
         "data_description": {
           "fan_modes": "[%key:component::lg_infrared::config::step::ac::data_description::fan_modes%]",
+          "humidity_entity_id": "[%key:component::lg_infrared::config::step::ac::data_description::humidity_entity_id%]",
           "hvac_modes": "[%key:component::lg_infrared::config::step::ac::data_description::hvac_modes%]",
           "infrared_entity_id": "[%key:component::infrared::common::infrared_entity_id_description%]",
-          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id_description%]"
+          "infrared_receiver_entity_id": "[%key:component::infrared::common::infrared_receiver_entity_id_description%]",
+          "temperature_entity_id": "[%key:component::lg_infrared::config::step::ac::data_description::temperature_entity_id%]"
         },
-        "description": "Change the infrared entities used by your LG device. For an air conditioner, you can also change its supported modes and fan speeds.",
+        "description": "Change the infrared entities used by your LG device. For an air conditioner, you can also change its supported modes, fan speeds and room sensors.",
         "title": "Reconfigure LG device"
       },
       "tv": {
