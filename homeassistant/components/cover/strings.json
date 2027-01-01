@@ -178,6 +178,15 @@
         "current_tilt_position": {
           "name": "Tilt position"
         },
+        "opening_direction": {
+          "name": "Opening direction",
+          "state": {
+            "down": "Down",
+            "left": "Left",
+            "right": "Right",
+            "up": "Up"
+          }
+        },
         "speed": {
           "name": "[%key:component::cover::common::field_speed_name%]",
           "state": {

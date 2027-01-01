@@ -31,6 +31,7 @@ class CoverEntityCapabilityAttribute(StrEnum):
     CLOSED_TILT_POSITIONS = "closed_tilt_positions"
     TILT_START_ANGLE = "tilt_start_angle"
     TILT_END_ANGLE = "tilt_end_angle"
+    OPENING_DIRECTION = "opening_direction"
 
 
 class CoverEntityStateAttribute(StrEnum):
@@ -40,6 +41,8 @@ class CoverEntityStateAttribute(StrEnum):
     CURRENT_POSITION = "current_position"
     CURRENT_TILT_POSITION = "current_tilt_position"
 
+
+CONF_OPENING_DIRECTION: Final = "opening_direction"
 
 INTENT_OPEN_COVER = "HassOpenCover"
 INTENT_CLOSE_COVER = "HassCloseCover"
@@ -57,6 +60,15 @@ class CoverEntityFeature(IntFlag):
     STOP_TILT = 64
     SET_TILT_POSITION = 128
     SPEED = 256
+
+
+class CoverOpeningDirection(StrEnum):
+    """Direction a cover moves when it opens, as seen from inside."""
+
+    UP = "up"
+    DOWN = "down"
+    LEFT = "left"
+    RIGHT = "right"
 
 
 class CoverSpeed(StrEnum):

@@ -115,3 +115,8 @@ class MockCover(MockEntity, CoverEntity):
     def tilt_end_angle(self):
         """Return the angle of the slats at tilt 100."""
         return self._handle("tilt_end_angle")
+
+    @property
+    def opening_direction(self):
+        """Return the direction the cover moves when it opens."""
+        return self._handle("opening_direction")

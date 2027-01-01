@@ -16,6 +16,7 @@ from homeassistant.components import cover
 from homeassistant.components.cover import (
     CoverEntityFeature,
     CoverEntityStateAttribute,
+    CoverOpeningDirection,
     CoverService,
     CoverServiceArgument,
     CoverState,
@@ -764,6 +765,99 @@ async def test_services_with_speed(
         blocking=True,
     )
     assert ent2.last_kwargs == {"position": 49}
+
+
+@pytest.mark.parametrize(
+    ("values", "options", "expected"),
+    [
+        pytest.param({}, None, None, id="default"),
+        pytest.param({"opening_direction": "left"}, None, "left", id="integration"),
+        pytest.param({}, {"opening_direction": "right"}, "right", id="user"),
+        pytest.param(
+            {"opening_direction": "left"},
+            {"opening_direction": "right"},
+            "right",
+            id="user_over_integration",
+        ),
+        pytest.param(
+            {"opening_direction": "left"},
+            {"favorite_positions": [50]},
+            "left",
+            id="other_option",
+        ),
+        pytest.param(
+            {"opening_direction": "left"},
+            {"opening_direction": None},
+            "left",
+            id="user_none",
+        ),
+        pytest.param(
+            {"opening_direction": "left"},
+            {"opening_direction": "sideways"},
+            "left",
+            id="user_invalid",
+        ),
+    ],
+)
+async def test_opening_direction(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    values: dict[str, Any],
+    options: dict[str, Any] | None,
+    expected: str | None,
+) -> None:
+    """Test the opening direction of a cover that has options when it is added."""
+    entry = entity_registry.async_get_or_create(cover.DOMAIN, "test", "cover")
+    entity_registry.async_update_entity_options(entry.entity_id, cover.DOMAIN, options)
+    ent = MockCover(name="Cover", unique_id="cover", **values)
+    await _setup_cover(hass, ent)
+
+    state = hass.states.get(entry.entity_id)
+    assert state.attributes.get("opening_direction") == expected
+    capabilities = entity_registry.async_get(entry.entity_id).capabilities or {}
+    assert capabilities.get("opening_direction") == expected
+
+
+async def test_opening_direction_option_change(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """Test the state and the registry follow the opening direction option."""
+
+    class AttrCover(cover.CoverEntity):
+        _attr_name = "Cover"
+        _attr_unique_id = "cover"
+        _attr_is_closed = False
+        _attr_opening_direction = CoverOpeningDirection.UP
+
+    ent = AttrCover()
+    await _setup_cover(hass, ent)
+
+    def direction() -> tuple[str, str]:
+        return (
+            hass.states.get(ent.entity_id).attributes["opening_direction"],
+            entity_registry.async_get(ent.entity_id).capabilities["opening_direction"],
+        )
+
+    assert direction() == ("up", "up")
+
+    entity_registry.async_update_entity_options(
+        ent.entity_id, cover.DOMAIN, {"opening_direction": "down"}
+    )
+    await hass.async_block_till_done()
+    assert direction() == ("down", "down")
+
+    entity_registry.async_update_entity_options(ent.entity_id, cover.DOMAIN, None)
+    await hass.async_block_till_done()
+    assert direction() == ("up", "up")
+
+
+async def test_opening_direction_without_registry_entry(hass: HomeAssistant) -> None:
+    """Test the opening direction of a cover that is not in the entity registry."""
+    ent = MockCover(name="Cover", opening_direction=CoverOpeningDirection.LEFT)
+    await _setup_cover(hass, ent)
+
+    assert ent.registry_entry is None
+    assert hass.states.get(ent.entity_id).attributes["opening_direction"] == "left"
 
 
 async def test_deprecated_is_closed(

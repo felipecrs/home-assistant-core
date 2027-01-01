@@ -13,6 +13,7 @@ from homeassistant.components.cover import (
     CoverEntityCapabilityAttribute,
     CoverEntityFeature,
     CoverEntityStateAttribute,
+    CoverOpeningDirection,
 )
 from homeassistant.components.recorder import Recorder
 from homeassistant.components.recorder.history import get_significant_states
@@ -29,6 +30,7 @@ UNRECORDED_ATTRIBUTES = (
     CoverEntityCapabilityAttribute.CLOSED_TILT_POSITIONS,
     CoverEntityCapabilityAttribute.TILT_START_ANGLE,
     CoverEntityCapabilityAttribute.TILT_END_ANGLE,
+    CoverEntityCapabilityAttribute.OPENING_DIRECTION,
 )
 
 
@@ -46,6 +48,7 @@ async def test_exclude_attributes(recorder_mock: Recorder, hass: HomeAssistant) 
                 supported_speeds=["slow", "fast"],
                 tilt_start_angle=-90,
                 tilt_end_angle=90,
+                opening_direction=CoverOpeningDirection.LEFT,
                 supported_features=CoverEntityFeature.SET_TILT_POSITION,
             )
         ],

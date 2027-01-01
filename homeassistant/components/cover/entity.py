@@ -1,18 +1,22 @@
 """Base entity for the Cover platform."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import functools as ft
-from typing import Any, final, override
+from typing import TYPE_CHECKING, Any, final, override
 
 from propcache.api import cached_property
 
+from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity, EntityDescription
 
 from .const import (
+    CONF_OPENING_DIRECTION,
+    DOMAIN,
     CoverDeviceClass,
     CoverEntityCapabilityAttribute,
     CoverEntityFeature,
     CoverEntityStateAttribute,
+    CoverOpeningDirection,
     CoverServiceArgument,
     CoverState,
 )
@@ -36,6 +40,7 @@ CACHED_PROPERTIES_WITH_ATTR_ = {
     "closed_tilt_positions",
     "tilt_start_angle",
     "tilt_end_angle",
+    "opening_direction",
 }
 
 
@@ -56,8 +61,10 @@ class CoverEntity(Entity, cached_properties=CACHED_PROPERTIES_WITH_ATTR_):
     _attr_closed_tilt_positions: list[int] | None = None
     _attr_tilt_start_angle: int | None = None
     _attr_tilt_end_angle: int | None = None
+    _attr_opening_direction: CoverOpeningDirection | None = None
 
     _cover_is_last_toggle_direction_open = True
+    _cover_option_opening_direction: CoverOpeningDirection | None = None
 
     _entity_component_unrecorded_attributes = frozenset(
         {
@@ -66,8 +73,41 @@ class CoverEntity(Entity, cached_properties=CACHED_PROPERTIES_WITH_ATTR_):
             CoverEntityCapabilityAttribute.CLOSED_TILT_POSITIONS,
             CoverEntityCapabilityAttribute.TILT_START_ANGLE,
             CoverEntityCapabilityAttribute.TILT_END_ANGLE,
+            CoverEntityCapabilityAttribute.OPENING_DIRECTION,
         }
     )
+
+    @override
+    async def async_internal_added_to_hass(self) -> None:
+        """Call when the cover entity is added to hass."""
+        await super().async_internal_added_to_hass()
+        if not self.registry_entry:
+            return
+        self._async_read_entity_options()
+
+    @callback
+    @override
+    def async_registry_entry_updated(self) -> None:
+        """Run when the entity registry entry has been updated."""
+        self._async_read_entity_options()
+
+    @callback
+    def _async_read_entity_options(self) -> None:
+        """Read entity options from the entity registry.
+
+        Called when the entity registry entry has been updated and before the cover
+        is added to the state machine.
+        """
+        if TYPE_CHECKING:
+            assert self.registry_entry
+        cover_options: Mapping[str, Any] = self.registry_entry.options.get(DOMAIN, {})
+        direction: Any = cover_options.get(CONF_OPENING_DIRECTION)
+        # The registry does not validate options
+        self._cover_option_opening_direction = (
+            CoverOpeningDirection(direction)
+            if direction in CoverOpeningDirection
+            else None
+        )
 
     @cached_property
     def current_cover_position(self) -> int | None:
@@ -217,6 +257,14 @@ class CoverEntity(Entity, cached_properties=CACHED_PROPERTIES_WITH_ATTR_):
         """Return the angle of the slats at tilt 100, from -90 to 90 degrees."""
         return self._attr_tilt_end_angle
 
+    @cached_property
+    def opening_direction(self) -> CoverOpeningDirection | None:
+        """Return the direction the cover moves when it opens, as seen from inside.
+
+        None means unknown. The user can override it in the entity options.
+        """
+        return self._attr_opening_direction
+
     @final
     def _tilt_angles(self) -> tuple[int, int] | None:
         """Return the start and end angles of the tilt, if set."""
@@ -301,6 +349,9 @@ class CoverEntity(Entity, cached_properties=CACHED_PROPERTIES_WITH_ATTR_):
 
         if speeds := self.supported_speeds:
             data[CoverEntityCapabilityAttribute.SUPPORTED_SPEEDS] = speeds
+
+        if direction := self._cover_option_opening_direction or self.opening_direction:
+            data[CoverEntityCapabilityAttribute.OPENING_DIRECTION] = direction
 
         if self.supported_features & CoverEntityFeature.SET_TILT_POSITION:
             data[CoverEntityCapabilityAttribute.OPEN_TILT_POSITION] = (
